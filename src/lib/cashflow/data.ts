@@ -304,7 +304,12 @@ export type MarketCard =
   | { type: "rentUp"; text: string; amount: number }
   | { type: "expense"; text: string; tags: string[]; amount: number }
   /** ทรัพย์สิน/ธุรกิจกลุ่มนี้ได้กระแสเงินสดเพิ่ม (ถาวร) */
-  | { type: "cashflowUp"; text: string; tags: string[]; amount: number };
+  | { type: "cashflowUp"; text: string; tags: string[]; amount: number }
+  /**
+   * เหตุการณ์ที่กระทบทุกคนในสนามแข่งหนู: เงินเดือนรอบถัดไปเหลือ salaryPct% · รายได้จากทรัพย์สินเท่าเดิม
+   * เปิดได้หลังเล่นไปแล้วอย่างน้อย minMinutes นาที (ก่อนหน้านั้นจะถูกข้ามไปใบถัดไป)
+   */
+  | { type: "epidemic"; text: string; salaryPct: number; minMinutes: number };
 
 // ตลาด: มีผลกับทุกคนที่ถือสินทรัพย์นั้น · ขายได้เงิน = ราคาเสนอซื้อ − จำนอง
 export const MARKETS: MarketCard[] = [
@@ -349,6 +354,12 @@ export const MARKETS: MarketCard[] = [
   { type: "rentUp", text: "ค่าครองชีพสูงขึ้น ค่าเช่าทั่วเมืองขึ้น ทรัพย์สินให้เช่าทุกรายการ +฿1,500/เดือน", amount: 1_500 },
   { type: "expense", text: "พายุเข้า หลังคาบ้านเช่าเสียหาย ใครมีบ้านหรือคอนโดให้เช่าจ่ายค่าซ่อม ฿30,000", tags: ["house21", "house32", "condo21"], amount: 30_000 },
   { type: "expense", text: "ผู้เช่าค้างค่าเช่าแล้วหนี ใครมีอพาร์ตเมนต์เสียเงิน ฿60,000", tags: ["apartment"], amount: 60_000 },
+  {
+    type: "epidemic",
+    text: "เกิดโรคระบาด! ทุกคนต้องอยู่บ้าน เงินเดือนจากงานประจำรอบถัดไปได้แค่ 50% แต่รายได้จากทรัพย์สินยังได้เท่าเดิม",
+    salaryPct: 50,
+    minMinutes: 15,
+  },
   { type: "cashflowUp", text: "แอปส่งอาหารลดค่าคอมมิชชัน ร้านอาหารและแฟรนไชส์ได้กำไรเพิ่ม +฿6,000/เดือน ต่อกิจการ", tags: ["franchise", "restaurant", "coffee"], amount: 6_000 },
 ];
 

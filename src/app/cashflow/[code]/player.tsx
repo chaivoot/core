@@ -119,7 +119,8 @@ function SkipAlert({ me }: { me: PublicPlayer }) {
       return null;
     }
   });
-  const show = !!a && a.seq !== seen && me.skip > 0;
+  const pending = a?.kind === "epidemic" ? me.salaryCut !== undefined : me.skip > 0;
+  const show = !!a && a.seq !== seen && pending;
   useEffect(() => {
     if (show) navigator.vibrate?.([200, 100, 200]);
   }, [show]);
@@ -133,11 +134,19 @@ function SkipAlert({ me }: { me: PublicPlayer }) {
     }
   };
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-stone-900/60 p-6" role="alertdialog" aria-label={a.kind === "downsize" ? "ตกงาน" : "พักรักษาตัว"}>
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-stone-900/60 p-6" role="alertdialog" aria-label={a.kind === "downsize" ? "ตกงาน" : a.kind === "epidemic" ? "โรคระบาด" : "พักรักษาตัว"}>
       <div className="card w-full max-w-sm animate-card-flip space-y-3 p-6 text-center">
-        <p className="text-6xl">{a.kind === "downsize" ? "😢" : "🏥"}</p>
-        <p className="text-2xl font-bold text-rose-700">{a.kind === "downsize" ? "คุณตกงาน!" : "พักรักษาตัว"}</p>
-        {a.kind === "downsize" ? (
+        <p className="text-6xl">{a.kind === "downsize" ? "😢" : a.kind === "epidemic" ? "🦠" : "🏥"}</p>
+        <p className="text-2xl font-bold text-rose-700">{a.kind === "downsize" ? "คุณตกงาน!" : a.kind === "epidemic" ? "เกิดโรคระบาด!" : "พักรักษาตัว"}</p>
+        {a.kind === "epidemic" ? (
+          <p className="text-stone-700">
+            เงินเดือนรอบหน้าได้แค่ <b>{me.salaryCut}%</b>
+            <br />
+            หายไป <b className="text-rose-700">{money(a.cost)}</b>
+            <br />
+            รายได้จากทรัพย์สิน <b className="text-emerald-700">{money(passiveIncome(me))}</b> ได้เท่าเดิม
+          </p>
+        ) : a.kind === "downsize" ? (
           <p className="text-stone-700">
             จ่ายค่าใช้จ่าย 1 เดือน <b className="text-rose-700">{money(a.cost)}</b>
             <br />
@@ -149,7 +158,11 @@ function SkipAlert({ me }: { me: PublicPlayer }) {
           </p>
         )}
         <p className="text-sm text-stone-500">
-          {a.kind === "downsize" ? "บทเรียน: ถ้ารายได้มาจากงานอย่างเดียว พอตกงานรายได้หายหมด รายได้จากทรัพย์สินยังไหลเข้าแม้ไม่ได้ทำงาน" : "ระหว่างพัก รายได้จากธุรกิจยังเข้าตามปกติ"}
+          {a.kind === "sick"
+            ? "ระหว่างพัก รายได้จากธุรกิจยังเข้าตามปกติ"
+            : a.kind === "epidemic"
+              ? "บทเรียน: วิกฤตกระทบรายได้จากงาน แต่รายได้จากทรัพย์สินยังไหลเข้า ยิ่งมีทรัพย์สินมาก ยิ่งรับมือวิกฤตได้"
+              : "บทเรียน: ถ้ารายได้มาจากงานอย่างเดียว พอตกงานรายได้หายหมด รายได้จากทรัพย์สินยังไหลเข้าแม้ไม่ได้ทำงาน"}
         </p>
         <button className="btn-primary w-full py-3 text-lg" onClick={dismiss}>
           รับทราบ
@@ -188,6 +201,15 @@ function GameTabs({ data, me, busy, send }: { data: RoomData; me: PublicPlayer; 
       {state.phase === "playing" && !me.left && <SkipAlert me={me} />}
       {tab === "me" && (
         <>
+          {state.phase === "playing" && !me.left && me.salaryCut !== undefined && (
+            <div className="flex items-center gap-3 rounded-2xl bg-amber-50 p-3 text-amber-950 ring-1 ring-amber-300">
+              <span className="text-3xl">🦠</span>
+              <span className="min-w-0 flex-1">
+                <b>โรคระบาด</b> — เงินเดือนรอบหน้าได้ {me.salaryCut}%
+                <span className="block text-xs text-amber-800">รายได้จากทรัพย์สิน {money(passiveIncome(me))}/เดือน ได้เท่าเดิม</span>
+              </span>
+            </div>
+          )}
           {state.phase === "playing" && !me.left && me.skip > 0 && (
             <div className="flex items-center gap-3 rounded-2xl bg-rose-50 p-3 text-rose-900 ring-1 ring-rose-200">
               <span className="text-3xl">{me.fast ? "🏥" : "😢"}</span>
