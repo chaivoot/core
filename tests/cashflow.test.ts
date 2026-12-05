@@ -651,3 +651,19 @@ describe("host พักทั้งเกม", () => {
     expect(over.pausedAt).toBeUndefined();
   });
 });
+
+describe("เตือนตกงานบนมือถือ", () => {
+  it("ตกงาน → ผู้เล่นได้ alert ใหม่ (ค่าใช้จ่าย 1 เดือน หยุด 2 ตา) และเห็นใน publicState", () => {
+    const s = started();
+    const pos = BOARD.indexOf("downsize");
+    s.players[s.turn].pos = (pos - 1 + BOARD.length) % BOARD.length;
+    const p = s.players[s.turn];
+    const cost = totalExpenses(p);
+    const after = run(s, { type: "roll" }, me(s), [die(1)]);
+    const q = after.players.find((x) => x.id === p.id)!;
+    expect(q.skip).toBe(2);
+    expect(q.alert).toMatchObject({ kind: "downsize", cost, turns: 2 });
+    expect(q.alert!.seq).toBeGreaterThan(0);
+    expect(publicState(after).players.find((x) => x.id === p.id)!.alert?.kind).toBe("downsize");
+  });
+});
