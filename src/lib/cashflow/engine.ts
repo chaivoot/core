@@ -79,7 +79,11 @@ export type Player = {
   transfer?: string;
   /** รายการลงงบล่าสุด (ซื้อ/ขาย) ให้มือถืออธิบายว่าเงินไปไหน */
   entry?: JournalEntry;
+  /** เหตุการณ์ที่ต้องเด้งเตือนบนมือถือเจ้าตัว (ตกงาน/พักรักษาตัว) · seq ใหม่ = เตือนใหม่ */
+  alert?: PlayerAlert;
 };
+
+export type PlayerAlert = { seq: number; kind: "downsize" | "sick"; cost: number; turns: number; text?: string };
 
 /** การลงงบหนึ่งรายการ: เงินสดเปลี่ยนเท่าไหร่ ได้อะไรมา/เสียอะไรไป */
 export type JournalEntry = {
@@ -651,6 +655,7 @@ function landFast(s: GameState, p: Player, f: FastState) {
       }
     } else {
       p.skip = e.turns;
+      p.alert = { seq: ++s.seq, kind: "sick", cost: 0, turns: e.turns, text: e.text };
       log(s, `${p.name} ${e.text}`, p.id);
     }
     s.step = "end";
@@ -740,6 +745,7 @@ function land(s: GameState, p: Player, ctx: Ctx) {
       s.card = { deck: "downsize" };
       log(s, `${p.name} ตกงาน! จ่ายค่าใช้จ่าย 1 เดือน ${money(totalExpenses(p))} และหยุด 2 ตา`, p.id);
       ev(s, p, "downsize", { v: totalExpenses(p) });
+      p.alert = { seq: ++s.seq, kind: "downsize", cost: totalExpenses(p), turns: 2 };
       charge(s, p, totalExpenses(p));
       p.skip = 2;
       // ตกงาน = จบตาเลย (ไม่มีโอกาสกดรับเงินเดือนที่ผ่านมา จึงให้อัตโนมัติก่อน ไม่ถือว่าอด)

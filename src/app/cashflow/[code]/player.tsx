@@ -105,6 +105,60 @@ export function PlayerScreen({ code, claim }: { code: string; claim?: string }) 
   );
 }
 
+/**
+ * เด้งเตือนบนมือถือเจ้าตัวเมื่อตกงาน/พักรักษาตัว (ตานั้นจบเองทันที ถ้าไม่เด้งจะไม่ทันเห็น)
+ * กดรับทราบแล้วไม่เด้งซ้ำ (จำ seq ไว้ในเครื่อง)
+ */
+function SkipAlert({ me }: { me: PublicPlayer }) {
+  const a = me.alert;
+  const key = `cf-alert-${me.id}`;
+  const [seen, setSeen] = useState<number | null>(() => {
+    try {
+      return Number(sessionStorage.getItem(key)) || null;
+    } catch {
+      return null;
+    }
+  });
+  const show = !!a && a.seq !== seen && me.skip > 0;
+  useEffect(() => {
+    if (show) navigator.vibrate?.([200, 100, 200]);
+  }, [show]);
+  if (!show || !a) return null;
+  const dismiss = () => {
+    setSeen(a.seq);
+    try {
+      sessionStorage.setItem(key, String(a.seq));
+    } catch {
+      // ไม่มีที่เก็บก็ไม่เป็นไร
+    }
+  };
+  return (
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-stone-900/60 p-6" role="alertdialog" aria-label={a.kind === "downsize" ? "ตกงาน" : "พักรักษาตัว"}>
+      <div className="card w-full max-w-sm animate-card-flip space-y-3 p-6 text-center">
+        <p className="text-6xl">{a.kind === "downsize" ? "😢" : "🏥"}</p>
+        <p className="text-2xl font-bold text-rose-700">{a.kind === "downsize" ? "คุณตกงาน!" : "พักรักษาตัว"}</p>
+        {a.kind === "downsize" ? (
+          <p className="text-stone-700">
+            จ่ายค่าใช้จ่าย 1 เดือน <b className="text-rose-700">{money(a.cost)}</b>
+            <br />
+            และหยุด <b>{a.turns} ตา</b>
+          </p>
+        ) : (
+          <p className="text-stone-700">
+            {a.text} · หยุด <b>{a.turns} ตา</b>
+          </p>
+        )}
+        <p className="text-sm text-stone-500">
+          {a.kind === "downsize" ? "บทเรียน: ถ้ารายได้มาจากงานอย่างเดียว พอตกงานรายได้หายหมด รายได้จากทรัพย์สินยังไหลเข้าแม้ไม่ได้ทำงาน" : "ระหว่างพัก รายได้จากธุรกิจยังเข้าตามปกติ"}
+        </p>
+        <button className="btn-primary w-full py-3 text-lg" onClick={dismiss}>
+          รับทราบ
+        </button>
+      </div>
+    </div>
+  );
+}
+
 type Tab = "me" | "board" | "analysis";
 
 const TABS: { id: Tab; icon: string; label: string }[] = [
@@ -131,8 +185,18 @@ function GameTabs({ data, me, busy, send }: { data: RoomData; me: PublicPlayer; 
   return (
     <>
       <Header me={me} state={state} />
+      {state.phase === "playing" && !me.left && <SkipAlert me={me} />}
       {tab === "me" && (
         <>
+          {state.phase === "playing" && !me.left && me.skip > 0 && (
+            <div className="flex items-center gap-3 rounded-2xl bg-rose-50 p-3 text-rose-900 ring-1 ring-rose-200">
+              <span className="text-3xl">{me.fast ? "🏥" : "😢"}</span>
+              <span className="min-w-0 flex-1">
+                <b>{me.fast ? "พักรักษาตัว" : "ตกงานอยู่"}</b> — หยุดอีก {me.skip} ตา
+                <span className="block text-xs text-rose-700">ถึงตาคุณระบบจะข้ามให้อัตโนมัติ ระหว่างนี้ยังซื้อขายตามการ์ดของเพื่อนได้</span>
+              </span>
+            </div>
+          )}
           {me.left ? (
             <div className="card space-y-1 text-center">
               <p className="text-lg font-bold">คุณออกจากเกมแล้ว 🚪</p>
