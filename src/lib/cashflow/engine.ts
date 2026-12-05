@@ -81,9 +81,11 @@ export type Player = {
   entry?: JournalEntry;
   /** เหตุการณ์ที่ต้องเด้งเตือนบนมือถือเจ้าตัว (ตกงาน/พักรักษาตัว) · seq ใหม่ = เตือนใหม่ */
   alert?: PlayerAlert;
+  /** โรคระบาด: เงินเดือนรอบถัดไปได้กี่ % (ใช้ครั้งเดียวแล้วหายไป) */
+  salaryCut?: number;
 };
 
-export type PlayerAlert = { seq: number; kind: "downsize" | "sick"; cost: number; turns: number; text?: string };
+export type PlayerAlert = { seq: number; kind: "downsize" | "sick" | "epidemic"; cost: number; turns: number; text?: string };
 
 /** การลงงบหนึ่งรายการ: เงินสดเปลี่ยนเท่าไหร่ ได้อะไรมา/เสียอะไรไป */
 export type JournalEntry = {
@@ -484,11 +486,15 @@ function charge(s: GameState, p: Player, amount: number) {
 }
 
 function payday(s: GameState, p: Player) {
-  const cf = monthlyCashflow(p);
+  // โรคระบาด: เงินเดือนรอบนี้ลดลง (รายได้จากทรัพย์สินเท่าเดิม) ใช้ครั้งเดียว
+  const cut = p.salaryCut;
+  const lost = cut !== undefined ? Math.round(profession(p).salary * (1 - cut / 100)) : 0;
+  p.salaryCut = undefined;
+  const cf = monthlyCashflow(p) - lost;
   ev(s, p, "payday", { v: cf });
   if (cf >= 0) p.cash += cf;
   else charge(s, p, -cf);
-  log(s, `${p.name} รับเงินเดือน ${cf >= 0 ? "+" : ""}${money(cf)}`, p.id);
+  log(s, `${p.name} รับเงินเดือน ${cf >= 0 ? "+" : ""}${money(cf)}${lost ? ` (โรคระบาด เงินเดือนได้ ${cut}% หายไป ${money(lost)})` : ""}`, p.id);
 }
 
 /** รับเงินเดือนที่ค้างไว้ทั้งหมด */
@@ -507,6 +513,7 @@ function forfeitPayday(s: GameState, p: Player) {
   if (n <= 0) return;
   if (monthlyCashflow(p) < 0) return collectPayday(s, p);
   p.payday = 0;
+  p.salaryCut = undefined;
   ev(s, p, "paydayLost", { v: monthlyCashflow(p) * n });
   log(s, `${p.name} ไม่ได้กดรับเงินเดือน อดเงินเดือน${n > 1 ? ` ${n} ครั้ง` : ""}`, p.id);
 }
@@ -683,7 +690,14 @@ function land(s: GameState, p: Player, ctx: Ctx) {
       return;
     }
     case "market": {
-      const index = draw(s, "market", ctx);
+      let index = draw(s, "market", ctx);
+      // การ์ดโรคระบาด: เล่นไปยังไม่ถึงเวลาที่กำหนด → เก็บกลับท้ายกอง แล้วเปิดใบถัดไปแทน
+      for (let guard = 0; guard < 3; guard++) {
+        const c = MARKETS[index];
+        if (c.type !== "epidemic" || (s.startedAt !== undefined && ctx.now - s.startedAt >= c.minMinutes * 60_000)) break;
+        s.decks.market.push(index);
+        index = draw(s, "market", ctx);
+      }
       const m = MARKETS[index];
       s.card = { deck: "market", index };
       log(s, `ตลาด: ${m.text}`);
@@ -703,6 +717,13 @@ function land(s: GameState, p: Player, ctx: Ctx) {
       if (m.type === "sellAsset") {
         const ids = ratRace(s).filter((x) => x.assets.some((a) => a.tag === m.tag)).map((x) => x.id);
         return setResponders(s, ids, ctx);
+      }
+      if (m.type === "epidemic") {
+        for (const x of ratRace(s)) {
+          x.salaryCut = m.salaryPct;
+          x.alert = { seq: ++s.seq, kind: "epidemic", cost: Math.round(profession(x).salary * (1 - m.salaryPct / 100)), turns: 0, text: m.text };
+          log(s, `${x.name} เงินเดือนรอบหน้าได้ ${m.salaryPct}% (หายไป ${money(x.alert.cost)}) รายได้จากทรัพย์สิน ${money(passiveIncome(x))} ได้เท่าเดิม`, x.id);
+        }
       }
       if (m.type === "rentUp") {
         for (const x of ratRace(s)) for (const a of x.assets) if (a.rental) a.cashflow += m.amount;

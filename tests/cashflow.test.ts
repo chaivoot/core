@@ -76,7 +76,7 @@ describe("กระดานและข้อมูล", () => {
     const count = (sq: string) => BOARD.filter((b) => b === sq).length;
     expect(BOARD).toHaveLength(24);
     expect([count("opportunity"), count("payday"), count("market"), count("doodad")]).toEqual([12, 3, 3, 3]);
-    expect([SMALL_DEALS.length, BIG_DEALS.length, MARKETS.length, DOODADS.length, PROFESSIONS.length]).toEqual([56, 42, 42, 42, 12]);
+    expect([SMALL_DEALS.length, BIG_DEALS.length, MARKETS.length, DOODADS.length, PROFESSIONS.length]).toEqual([56, 42, 43, 42, 12]);
   });
 
   it("กระแสเงินสดตั้งต้นตรงกับตารางอาชีพ", () => {
@@ -665,5 +665,49 @@ describe("เตือนตกงานบนมือถือ", () => {
     expect(q.alert).toMatchObject({ kind: "downsize", cost, turns: 2 });
     expect(q.alert!.seq).toBeGreaterThan(0);
     expect(publicState(after).players.find((x) => x.id === p.id)!.alert?.kind).toBe("downsize");
+  });
+});
+
+describe("การ์ดตลาด: โรคระบาด", () => {
+  const EPI = MARKETS.findIndex((m) => m.type === "epidemic");
+  const OTHER = marketIdx((m) => m.type === "sellStock" && m.stock === "gold" && m.price === 30_000);
+  const rollAt = (s: GameState, now: number) => act(s, me(s), { type: "roll" }, { ...ctx([die(1)]), now });
+
+  it("เล่นยังไม่ถึง 15 นาที เปิดไม่ได้ ข้ามไปใบถัดไป (การ์ดกลับไปท้ายกอง)", () => {
+    const s = { ...started(), startedAt: 0 };
+    s.players[s.turn].pos = MARKET_POS - 1;
+    s.decks.market = [EPI, OTHER];
+    const after = rollAt(s, 14 * 60_000);
+    expect(after.card).toEqual({ deck: "market", index: OTHER });
+    expect(after.decks.market).toContain(EPI);
+    expect(after.players.every((p) => p.salaryCut === undefined)).toBe(true);
+  });
+
+  it("หลัง 15 นาที: ทุกคนในสนามแข่งหนูได้เงินเดือนรอบหน้า 50% รายได้จากทรัพย์สินเท่าเดิม", () => {
+    const s = { ...started(), startedAt: 0 };
+    s.players[s.turn].pos = MARKET_POS - 1;
+    s.decks.market = [EPI];
+    const after = rollAt(s, 16 * 60_000);
+    expect(after.card).toEqual({ deck: "market", index: EPI });
+    for (const p of after.players) {
+      expect(p.salaryCut).toBe(50);
+      expect(p.alert?.kind).toBe("epidemic");
+    }
+  });
+
+  it("เงินเดือนรอบนั้นหายไปครึ่งเดียว ใช้ครั้งเดียว", () => {
+    const s = started();
+    const p = s.players[s.turn];
+    const salary = PROFESSIONS[p.prof].salary;
+    p.salaryCut = 50;
+    p.cash = 1_000_000; // พอจ่าย ไม่ต้องกู้อัตโนมัติ
+    p.pos = PAYDAY_POS - 1;
+    const cashBefore = p.cash;
+    const full = salary - totalExpenses(p); // ยังไม่มีรายได้จากทรัพย์สิน
+    let after = run(s, { type: "roll" }, me(s), [die(1)]);
+    after = run(after, { type: "collect" }, { playerId: p.id });
+    const q = after.players.find((x) => x.id === p.id)!;
+    expect(q.cash - cashBefore).toBe(full - Math.round(salary / 2));
+    expect(q.salaryCut).toBeUndefined();
   });
 });
