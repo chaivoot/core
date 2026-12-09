@@ -134,10 +134,10 @@ function SkipAlert({ me }: { me: PublicPlayer }) {
     }
   };
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-stone-900/60 p-6" role="alertdialog" aria-label={a.kind === "downsize" ? "ตกงาน" : a.kind === "epidemic" ? "โรคระบาด" : "พักรักษาตัว"}>
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-stone-900/60 p-6" role="alertdialog" aria-label={a.kind === "downsize" ? "ตกงาน" : a.kind === "epidemic" ? "โควิด 99" : "พักรักษาตัว"}>
       <div className="card w-full max-w-sm animate-card-flip space-y-3 p-6 text-center">
         <p className="text-6xl">{a.kind === "downsize" ? "😢" : a.kind === "epidemic" ? "🦠" : "🏥"}</p>
-        <p className="text-2xl font-bold text-rose-700">{a.kind === "downsize" ? "คุณตกงาน!" : a.kind === "epidemic" ? "เกิดโรคระบาด!" : "พักรักษาตัว"}</p>
+        <p className="text-2xl font-bold text-rose-700">{a.kind === "downsize" ? "คุณตกงาน!" : a.kind === "epidemic" ? "โควิด 99 ระบาด!" : "พักรักษาตัว"}</p>
         {a.kind === "epidemic" ? (
           <p className="text-stone-700">
             เงินเดือนรอบหน้าได้แค่ <b>{me.salaryCut}%</b>
@@ -205,7 +205,7 @@ function GameTabs({ data, me, busy, send }: { data: RoomData; me: PublicPlayer; 
             <div className="flex items-center gap-3 rounded-2xl bg-amber-50 p-3 text-amber-950 ring-1 ring-amber-300">
               <span className="text-3xl">🦠</span>
               <span className="min-w-0 flex-1">
-                <b>โรคระบาด</b> — เงินเดือนรอบหน้าได้ {me.salaryCut}%
+                <b>โควิด 99</b> — เงินเดือนรอบหน้าได้ {me.salaryCut}%
                 <span className="block text-xs text-amber-800">รายได้จากทรัพย์สิน {money(passiveIncome(me))}/เดือน ได้เท่าเดิม</span>
               </span>
             </div>

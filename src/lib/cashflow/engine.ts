@@ -494,7 +494,7 @@ function payday(s: GameState, p: Player) {
   ev(s, p, "payday", { v: cf });
   if (cf >= 0) p.cash += cf;
   else charge(s, p, -cf);
-  log(s, `${p.name} รับเงินเดือน ${cf >= 0 ? "+" : ""}${money(cf)}${lost ? ` (โรคระบาด เงินเดือนได้ ${cut}% หายไป ${money(lost)})` : ""}`, p.id);
+  log(s, `${p.name} รับเงินเดือน ${cf >= 0 ? "+" : ""}${money(cf)}${lost ? ` (โควิด 99 เงินเดือนได้ ${cut}% หายไป ${money(lost)})` : ""}`, p.id);
 }
 
 /** รับเงินเดือนที่ค้างไว้ทั้งหมด */
