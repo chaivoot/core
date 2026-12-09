@@ -170,6 +170,18 @@ export function HostScreen({ code, joinUrl, qrSvg }: { code: string; joinUrl: st
   return (
     <main className="flex min-h-dvh flex-col gap-3 p-4 landscape:h-dvh">
       <TopBar state={state} code={code} now={now} busy={busy} send={send} />
+      {/* โควิด 99 เพิ่งระบาด: ป้ายประกาศบนจอใหญ่ 20 วินาที */}
+      {state.epidemicHit !== undefined && now - state.epidemicHit < 20_000 && (
+        <div className="fixed inset-x-0 top-20 z-30 flex justify-center px-4" role="status">
+          <div className="flex animate-card-flip items-center gap-4 rounded-3xl bg-rose-700 px-6 py-4 text-white shadow-2xl ring-4 ring-rose-300">
+            <span className="text-5xl">🦠</span>
+            <div>
+              <p className="text-2xl font-bold">โควิด 99 ระบาด!</p>
+              <p>ทุกคนในสนามแข่งหนู เงินเดือนรอบหน้าได้แค่ 50% · รายได้จากทรัพย์สินได้เท่าเดิม</p>
+            </div>
+          </div>
+        </div>
+      )}
       <PausedOverlay state={state}>
         <button className="btn btn-primary w-full text-lg" disabled={busy} onClick={() => send({ type: "pause", paused: false })}>
           ▶ เล่นต่อ

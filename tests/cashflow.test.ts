@@ -10,6 +10,7 @@ import {
   newGame,
   publicState,
   tick,
+  epidemicTime,
   totalExpenses,
   type Action,
   type Actor,
@@ -668,47 +669,53 @@ describe("เตือนตกงานบนมือถือ", () => {
   });
 });
 
-describe("การ์ดตลาด: โรคระบาด", () => {
+describe("โควิด 99 (เกิดตามเวลา นาทีที่ 18–20)", () => {
   const EPI = MARKETS.findIndex((m) => m.type === "epidemic");
   const OTHER = marketIdx((m) => m.type === "sellStock" && m.stock === "gold" && m.price === 30_000);
-  const rollAt = (s: GameState, now: number) => act(s, me(s), { type: "roll" }, { ...ctx([die(1)]), now });
 
-  it("เล่นยังไม่ถึง 15 นาที เปิดไม่ได้ ข้ามไปใบถัดไป (การ์ดกลับไปท้ายกอง)", () => {
-    const s = { ...started(), startedAt: 0 };
-    s.players[s.turn].pos = MARKET_POS - 1;
-    s.decks.market = [EPI, OTHER];
-    const after = rollAt(s, 14 * 60_000);
-    expect(after.card).toEqual({ deck: "market", index: OTHER });
-    expect(after.decks.market).toContain(EPI);
-    expect(after.players.every((p) => p.salaryCut === undefined)).toBe(true);
+  it("ตอนเริ่มเกมสุ่มเวลาระบาดไว้ในช่วงนาทีที่ 18–20", () => {
+    for (const r of [0, 0.5, 0.999]) {
+      const s = act(lobby(), HOST, { type: "start" }, { ...ctx(), now: 0, rng: () => r });
+      expect(s.epidemicAt).toBeGreaterThanOrEqual(18 * 60_000);
+      expect(s.epidemicAt).toBeLessThanOrEqual(20 * 60_000);
+    }
   });
 
-  it("หลัง 15 นาที: ใบตลาดใบถัดไปคือโควิด 99 แน่นอน (แม้ไม่ได้อยู่บนสุดของกอง) และเกิดครั้งเดียว", () => {
-    let s: GameState = { ...started(), startedAt: 0 };
-    s.players[s.turn].pos = MARKET_POS - 1;
-    s.decks.market = [OTHER, EPI];
-    s = rollAt(s, 16 * 60_000);
-    expect(s.card).toEqual({ deck: "market", index: EPI });
-    expect(s.epidemicDone).toBe(true);
-    expect(s.decks.market).not.toContain(EPI);
-    // เกิดไปแล้ว: เปิดตลาดอีกครั้ง ได้ใบอื่น แม้ใบโควิดจะอยู่บนสุด
-    s = run(s, { type: "endTurn" });
-    s.players[s.turn].pos = MARKET_POS - 1;
-    s.decks.market = [EPI, OTHER];
-    s = rollAt(s, 20 * 60_000);
-    expect(s.card).toEqual({ deck: "market", index: OTHER });
-  });
-
-  it("หลัง 15 นาที: ทุกคนในสนามแข่งหนูได้เงินเดือนรอบหน้า 50% รายได้จากทรัพย์สินเท่าเดิม", () => {
-    const s = { ...started(), startedAt: 0 };
-    s.players[s.turn].pos = MARKET_POS - 1;
-    s.decks.market = [EPI];
-    const after = rollAt(s, 16 * 60_000);
-    expect(after.card).toEqual({ deck: "market", index: EPI });
-    for (const p of after.players) {
+  it("ยังไม่ถึงเวลา ไม่เกิด · ถึงเวลาแล้ว tick ทำให้ทุกคนในสนามแข่งหนูได้เงินเดือนรอบหน้า 50% ครั้งเดียว", () => {
+    const s: GameState = { ...started(), startedAt: 0, epidemicAt: 19 * 60_000 };
+    expect(tick(s, 19 * 60_000 - 1)).toBeNull();
+    const hit = tick(s, 19 * 60_000)!;
+    expect(hit.epidemicDone).toBe(true);
+    expect(hit.epidemicHit).toBe(19 * 60_000);
+    for (const p of hit.players) {
       expect(p.salaryCut).toBe(50);
       expect(p.alert?.kind).toBe("epidemic");
     }
+    expect(tick(hit, 25 * 60_000)).toBeNull();
+  });
+
+  it("พักเกมอยู่ไม่เกิด และเวลาที่พักเลื่อนเวลาระบาดออกไป", () => {
+    const s: GameState = { ...started(), startedAt: 0, epidemicAt: 19 * 60_000 };
+    const paused = act(s, HOST, { type: "pause", paused: true }, { ...ctx(), now: 10 * 60_000 });
+    expect(tick(paused, 30 * 60_000)).toBeNull();
+    const resumed = act(paused, HOST, { type: "pause", paused: false }, { ...ctx(), now: 15 * 60_000 });
+    expect(resumed.epidemicAt).toBe(24 * 60_000);
+  });
+
+  it("ห้องเก่าที่ไม่มี epidemicAt ใช้เวลาจากรหัสเกม อยู่ในช่วงนาทีที่ 18–20", () => {
+    for (const gameId of ["a", "p1p2", "zzzz9999"]) {
+      const at = epidemicTime({ startedAt: 0, gameId });
+      expect(at).toBeGreaterThanOrEqual(18 * 60_000);
+      expect(at).toBeLessThanOrEqual(20 * 60_000);
+    }
+  });
+
+  it("การ์ดโควิดในกองตลาดไม่ถูกเปิด (ข้ามไปใบถัดไปเสมอ)", () => {
+    const s: GameState = { ...started(), startedAt: 0 };
+    s.players[s.turn].pos = MARKET_POS - 1;
+    s.decks.market = [EPI, OTHER];
+    const after = act(s, me(s), { type: "roll" }, { ...ctx([die(1)]), now: 30 * 60_000 });
+    expect(after.card).toEqual({ deck: "market", index: OTHER });
   });
 
   it("เงินเดือนรอบนั้นหายไปครึ่งเดียว ใช้ครั้งเดียว", () => {
