@@ -683,6 +683,22 @@ describe("การ์ดตลาด: โรคระบาด", () => {
     expect(after.players.every((p) => p.salaryCut === undefined)).toBe(true);
   });
 
+  it("หลัง 15 นาที: ใบตลาดใบถัดไปคือโควิด 99 แน่นอน (แม้ไม่ได้อยู่บนสุดของกอง) และเกิดครั้งเดียว", () => {
+    let s: GameState = { ...started(), startedAt: 0 };
+    s.players[s.turn].pos = MARKET_POS - 1;
+    s.decks.market = [OTHER, EPI];
+    s = rollAt(s, 16 * 60_000);
+    expect(s.card).toEqual({ deck: "market", index: EPI });
+    expect(s.epidemicDone).toBe(true);
+    expect(s.decks.market).not.toContain(EPI);
+    // เกิดไปแล้ว: เปิดตลาดอีกครั้ง ได้ใบอื่น แม้ใบโควิดจะอยู่บนสุด
+    s = run(s, { type: "endTurn" });
+    s.players[s.turn].pos = MARKET_POS - 1;
+    s.decks.market = [EPI, OTHER];
+    s = rollAt(s, 20 * 60_000);
+    expect(s.card).toEqual({ deck: "market", index: OTHER });
+  });
+
   it("หลัง 15 นาที: ทุกคนในสนามแข่งหนูได้เงินเดือนรอบหน้า 50% รายได้จากทรัพย์สินเท่าเดิม", () => {
     const s = { ...started(), startedAt: 0 };
     s.players[s.turn].pos = MARKET_POS - 1;
