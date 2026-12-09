@@ -166,8 +166,12 @@ export type GameState = {
   endedAt?: number;
   /** host พักทั้งเกมตั้งแต่เวลานี้ (นาฬิกาหยุด ทุกคนกดอะไรไม่ได้) · ไม่มี = เล่นอยู่ */
   pausedAt?: number;
-  /** การ์ดโควิด 99 เกิดไปแล้ว (เกิดได้ครั้งเดียวต่อเกม) */
+  /** โควิด 99 เกิดไปแล้ว (เกิดได้ครั้งเดียวต่อเกม) */
   epidemicDone?: boolean;
+  /** เวลาที่โควิด 99 จะระบาด (สุ่มนาทีที่ 18–20 ตอนเริ่มเกม · เลื่อนออกตามเวลาที่พักเกม) */
+  epidemicAt?: number;
+  /** เวลาที่ระบาดจริง (จอ host โชว์ป้ายประกาศช่วงสั้น ๆ) */
+  epidemicHit?: number;
   /** จบเพราะมีคนชนะ หรือ host กดจบเกม */
   endedBy?: "win" | "host" | "time";
   /** นับครั้งที่เปลี่ยนตา (ใช้ดูว่าเพิ่งจบตาไปหรือยัง) */
@@ -692,22 +696,11 @@ function land(s: GameState, p: Player, ctx: Ctx) {
       return;
     }
     case "market": {
-      // การ์ดโควิด 99: เกิดแน่นอนครั้งเดียวต่อเกม — พอเล่นครบเวลาที่กำหนด ใบตลาดใบถัดไปที่มีคนเปิดคือใบนี้
-      // ก่อนถึงเวลา (หรือเกิดไปแล้ว) ถ้าสุ่มเจอ → เก็บกลับท้ายกอง แล้วเปิดใบถัดไปแทน
-      const epi = MARKETS.findIndex((c) => c.type === "epidemic");
-      const epiCard = MARKETS[epi];
-      const epiReady =
-        epi >= 0 && !s.epidemicDone && epiCard.type === "epidemic" && s.startedAt !== undefined && ctx.now - s.startedAt >= epiCard.minMinutes * 60_000;
-      let index: number;
-      if (epiReady) {
-        s.decks.market = s.decks.market.filter((i) => i !== epi);
-        index = epi;
-      } else {
+      // โควิด 99 เกิดตามเวลา (ดู tick) ไม่ได้มาจากการเปิดการ์ด → ถ้าสุ่มเจอใบนี้ เก็บกลับท้ายกองแล้วเปิดใบถัดไป
+      let index = draw(s, "market", ctx);
+      for (let guard = 0; guard < 3 && MARKETS[index].type === "epidemic"; guard++) {
+        s.decks.market.push(index);
         index = draw(s, "market", ctx);
-        for (let guard = 0; guard < 3 && index === epi; guard++) {
-          s.decks.market.push(index);
-          index = draw(s, "market", ctx);
-        }
       }
       const m = MARKETS[index];
       s.card = { deck: "market", index };
@@ -728,14 +721,6 @@ function land(s: GameState, p: Player, ctx: Ctx) {
       if (m.type === "sellAsset") {
         const ids = ratRace(s).filter((x) => x.assets.some((a) => a.tag === m.tag)).map((x) => x.id);
         return setResponders(s, ids, ctx);
-      }
-      if (m.type === "epidemic") {
-        s.epidemicDone = true;
-        for (const x of ratRace(s)) {
-          x.salaryCut = m.salaryPct;
-          x.alert = { seq: ++s.seq, kind: "epidemic", cost: Math.round(profession(x).salary * (1 - m.salaryPct / 100)), turns: 0, text: m.text };
-          log(s, `${x.name} เงินเดือนรอบหน้าได้ ${m.salaryPct}% (หายไป ${money(x.alert.cost)}) รายได้จากทรัพย์สิน ${money(passiveIncome(x))} ได้เท่าเดิม`, x.id);
-        }
       }
       if (m.type === "rentUp") {
         for (const x of ratRace(s)) for (const a of x.assets) if (a.rental) a.cashflow += m.amount;
@@ -969,21 +954,59 @@ function unpause(s: GameState, now: number) {
   if (s.pausedAt === undefined) return;
   const gap = Math.max(0, now - s.pausedAt);
   if (s.startedAt !== undefined) s.startedAt += gap;
+  if (s.epidemicAt !== undefined) s.epidemicAt += gap;
   if (s.deadline) s.deadline += gap;
   s.pausedAt = undefined;
 }
 
-export function tick(state: GameState, now: number): GameState | null {
-  if (state.pausedAt !== undefined) return null;
-  if (state.phase !== "playing" || state.step !== "respond" || !state.deadline || now < state.deadline) return null;
-  const s = structuredClone(state);
-  const turnId = current(s).id;
-  for (const id of Object.keys(s.responders)) {
-    if (id !== turnId) s.responders[id] = true;
+export const EPIDEMIC_WINDOW = { from: 18, to: 20 } as const;
+
+/** เวลาที่โควิด 99 จะระบาด · ห้องที่เริ่มก่อนมีฟีเจอร์นี้ (ไม่มี epidemicAt) ใช้ค่าจากรหัสเกมแทน */
+export function epidemicTime(s: Pick<GameState, "epidemicAt" | "startedAt" | "gameId">) {
+  if (s.epidemicAt !== undefined) return s.epidemicAt;
+  if (s.startedAt === undefined) return undefined;
+  let h = 0;
+  for (const c of s.gameId ?? "") h = (h * 31 + c.charCodeAt(0)) | 0;
+  const span = (EPIDEMIC_WINDOW.to - EPIDEMIC_WINDOW.from) * 60_000;
+  return s.startedAt + EPIDEMIC_WINDOW.from * 60_000 + (Math.abs(h) % (span + 1));
+}
+
+function epidemicDue(s: GameState, now: number) {
+  if (s.epidemicDone || s.phase !== "playing" || s.pausedAt !== undefined) return false;
+  const at = epidemicTime(s);
+  return at !== undefined && now >= at && ratRace(s).length > 0;
+}
+
+/** โควิด 99 ระบาด: ทุกคนในสนามแข่งหนูได้เงินเดือนรอบหน้าลดลง รายได้จากทรัพย์สินเท่าเดิม */
+function applyEpidemic(s: GameState, now: number) {
+  const m = MARKETS.find((c) => c.type === "epidemic");
+  if (!m || m.type !== "epidemic") return;
+  s.epidemicDone = true;
+  s.epidemicHit = now;
+  log(s, `🦠 ${m.text}`);
+  for (const x of ratRace(s)) {
+    x.salaryCut = m.salaryPct;
+    x.alert = { seq: ++s.seq, kind: "epidemic", cost: Math.round(profession(x).salary * (1 - m.salaryPct / 100)), turns: 0, text: m.text };
+    log(s, `${x.name} เงินเดือนรอบหน้าได้ ${m.salaryPct}% (หายไป ${money(x.alert.cost)}) รายได้จากทรัพย์สิน ${money(passiveIncome(x))} ได้เท่าเดิม`, x.id);
   }
-  s.deadline = null;
-  finishCard(s);
-  endIfTimeUp(s, state.turnSeq, now);
+}
+
+export function tick(state: GameState, now: number): GameState | null {
+  if (state.pausedAt !== undefined || state.phase !== "playing") return null;
+  const epi = epidemicDue(state, now);
+  const answerDue = state.step === "respond" && !!state.deadline && now >= state.deadline;
+  if (!epi && !answerDue) return null;
+  const s = structuredClone(state);
+  if (epi) applyEpidemic(s, now);
+  if (answerDue) {
+    const turnId = current(s).id;
+    for (const id of Object.keys(s.responders)) {
+      if (id !== turnId) s.responders[id] = true;
+    }
+    s.deadline = null;
+    finishCard(s);
+    endIfTimeUp(s, state.turnSeq, now);
+  }
   return s;
 }
 
@@ -1022,6 +1045,8 @@ export function act(state: GameState, actor: Actor, action: Action, ctx: Ctx): G
     s.deckVersion = DECK_VERSION;
     s.gameId = ctx.id() + ctx.id();
     s.startedAt = ctx.now;
+    // สุ่มเวลาโควิด 99 ระบาด: นาทีที่ 18–20
+    s.epidemicAt = ctx.now + Math.round((EPIDEMIC_WINDOW.from + ctx.rng() * (EPIDEMIC_WINDOW.to - EPIDEMIC_WINDOW.from)) * 60_000);
     s.events = [];
     s.rolls = 0;
     s.intro = null;
