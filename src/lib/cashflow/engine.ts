@@ -166,6 +166,8 @@ export type GameState = {
   endedAt?: number;
   /** host พักทั้งเกมตั้งแต่เวลานี้ (นาฬิกาหยุด ทุกคนกดอะไรไม่ได้) · ไม่มี = เล่นอยู่ */
   pausedAt?: number;
+  /** การ์ดโควิด 99 เกิดไปแล้ว (เกิดได้ครั้งเดียวต่อเกม) */
+  epidemicDone?: boolean;
   /** จบเพราะมีคนชนะ หรือ host กดจบเกม */
   endedBy?: "win" | "host" | "time";
   /** นับครั้งที่เปลี่ยนตา (ใช้ดูว่าเพิ่งจบตาไปหรือยัง) */
@@ -690,13 +692,22 @@ function land(s: GameState, p: Player, ctx: Ctx) {
       return;
     }
     case "market": {
-      let index = draw(s, "market", ctx);
-      // การ์ดโรคระบาด: เล่นไปยังไม่ถึงเวลาที่กำหนด → เก็บกลับท้ายกอง แล้วเปิดใบถัดไปแทน
-      for (let guard = 0; guard < 3; guard++) {
-        const c = MARKETS[index];
-        if (c.type !== "epidemic" || (s.startedAt !== undefined && ctx.now - s.startedAt >= c.minMinutes * 60_000)) break;
-        s.decks.market.push(index);
+      // การ์ดโควิด 99: เกิดแน่นอนครั้งเดียวต่อเกม — พอเล่นครบเวลาที่กำหนด ใบตลาดใบถัดไปที่มีคนเปิดคือใบนี้
+      // ก่อนถึงเวลา (หรือเกิดไปแล้ว) ถ้าสุ่มเจอ → เก็บกลับท้ายกอง แล้วเปิดใบถัดไปแทน
+      const epi = MARKETS.findIndex((c) => c.type === "epidemic");
+      const epiCard = MARKETS[epi];
+      const epiReady =
+        epi >= 0 && !s.epidemicDone && epiCard.type === "epidemic" && s.startedAt !== undefined && ctx.now - s.startedAt >= epiCard.minMinutes * 60_000;
+      let index: number;
+      if (epiReady) {
+        s.decks.market = s.decks.market.filter((i) => i !== epi);
+        index = epi;
+      } else {
         index = draw(s, "market", ctx);
+        for (let guard = 0; guard < 3 && index === epi; guard++) {
+          s.decks.market.push(index);
+          index = draw(s, "market", ctx);
+        }
       }
       const m = MARKETS[index];
       s.card = { deck: "market", index };
@@ -719,6 +730,7 @@ function land(s: GameState, p: Player, ctx: Ctx) {
         return setResponders(s, ids, ctx);
       }
       if (m.type === "epidemic") {
+        s.epidemicDone = true;
         for (const x of ratRace(s)) {
           x.salaryCut = m.salaryPct;
           x.alert = { seq: ++s.seq, kind: "epidemic", cost: Math.round(profession(x).salary * (1 - m.salaryPct / 100)), turns: 0, text: m.text };
